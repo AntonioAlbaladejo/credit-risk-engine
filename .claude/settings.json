@@ -6,7 +6,6 @@
       "Grep",
       "WebFetch",
       "WebSearch",
-
       "Bash(ls:*)",
       "Bash(pwd)",
       "Bash(tree:*)",
@@ -22,7 +21,6 @@
       "Bash(test -f:*)",
       "Bash(test -d:*)",
       "Bash(test -e:*)",
-
       "Bash(cat:*)",
       "Bash(head:*)",
       "Bash(tail:*)",
@@ -33,12 +31,10 @@
       "Bash(tr:*)",
       "Bash(sort:*)",
       "Bash(uniq:*)",
-
       "Bash(grep:*)",
       "Bash(egrep:*)",
       "Bash(fgrep:*)",
       "Bash(rg:*)",
-
       "Bash(echo:*)",
       "Bash(whoami)",
       "Bash(id:*)",
@@ -52,7 +48,6 @@
       "Bash(type:*)",
       "Bash(command -v:*)",
       "Bash(ps:*)",
-
       "Bash(git status:*)",
       "Bash(git log:*)",
       "Bash(git diff:*)",
@@ -85,7 +80,6 @@
       "Bash(git remote -v)",
       "Bash(git remote show:*)",
       "Bash(git remote get-url:*)",
-
       "Bash(python --version)",
       "Bash(python3 --version)",
       "Bash(pip list:*)",
@@ -94,17 +88,65 @@
       "Bash(node --version)",
       "Bash(npm ls:*)",
       "Bash(npm list:*)",
-
       "Bash(docker ps:*)",
       "Bash(docker images:*)",
       "Bash(docker logs:*)",
       "Bash(docker inspect:*)",
-
       "Bash(gh pr view:*)",
       "Bash(gh pr list:*)",
       "Bash(gh run view:*)",
       "Bash(gh run list:*)",
-      "Bash(gh workflow list:*)"
+      "Bash(gh workflow list:*)",
+      "Bash(uv run *)",
+      "Bash(uv sync *)",
+      "Bash(uv lock *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git checkout -b *)",
+      "Bash(git switch *)",
+      "Bash(git stash *)",
+      "Bash(git fetch *)",
+      "Bash(docker build *)",
+      "Bash(docker run *)",
+      "Bash(docker stop *)",
+      "Bash(docker rmi *)",
+      "Bash(curl -s* localhost:*)"
+    ],
+    "deny": [
+      "Bash(git push *)",
+      "Bash(git reset --hard *)",
+      "Bash(git rebase *)",
+      "Bash(aws *)",
+      "Bash(docker push *)",
+      "Bash(rm -rf *)",
+      "Read(./.env)",
+      "Edit(./models/**)",
+      "Edit(./results/**)",
+      "Edit(./data/**)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/format_python.sh"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/stop_gate.sh",
+            "timeout": 300
+          }
+        ]
+      }
     ]
   }
 }
