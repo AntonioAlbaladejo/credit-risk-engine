@@ -166,6 +166,8 @@ class RegulationSearchRequest(BaseModel):
             "The provision you would expect to find if the answer existed: "
             "two or three sentences in the register of EU legislation "
             "('shall', 'the controller'), with no invented article numbers. "
+            "Write it in English whatever language the question is in: the "
+            "corpus is the English text of both acts. "
             "It is matched against the corpus in place of the question and "
             "roughly halves the passages the search misses. A wrong guess in "
             "the right register still retrieves better than the question "

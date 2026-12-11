@@ -229,3 +229,17 @@ def test_passages_omit_the_ranking_internals():
         {"question": "What information must be given about automated decisions?"},
     )
     assert all("score" not in p and "chunk_id" not in p for p in result["passages"])
+
+
+def test_the_tool_says_which_language_the_passage_goes_in():
+    """The corpus is English, and the question often is not.
+
+    A Spanish question scores below the threshold on its own, so the search
+    stays quiet; ranked by an English passage it finds the right provision
+    anyway. That rescue only happens if the calling model knows to write the
+    passage in English, and nothing but this description can tell it.
+    """
+    tool = next(
+        t for t in asyncio.run(server.list_tools()) if t.name == "search_regulation"
+    )
+    assert "in English" in " ".join(tool.description.split())

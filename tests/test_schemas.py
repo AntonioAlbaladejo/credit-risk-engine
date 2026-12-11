@@ -11,6 +11,7 @@ from src.api.schemas import (
     LoanIntentEnum,
     ModelInfo,
     PredictionResponse,
+    RegulationSearchRequest,
 )
 
 
@@ -236,3 +237,13 @@ class TestModelInfo:
         assert info.model_type == "XGBClassifier"
         assert info.num_features == 3
         assert len(info.features) == 3
+
+
+def test_the_request_schema_says_which_language_the_passage_goes_in():
+    """Over HTTP the field description is the only place this can be said.
+
+    Same reason as the MCP tool: the corpus is the English text of both acts,
+    so a passage written in the question's language ranks far worse.
+    """
+    field = RegulationSearchRequest.model_fields["hypothetical_passage"]
+    assert "in English" in " ".join(field.description.split())

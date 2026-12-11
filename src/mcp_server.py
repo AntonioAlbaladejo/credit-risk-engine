@@ -177,8 +177,11 @@ def search_regulation(question: str, hypothetical_passage: str = "") -> dict:
     Always fill in `hypothetical_passage`. Before calling, write the provision
     you would expect to find if the answer existed: two or three sentences in
     the register of EU legislation ("shall", "the controller", "providers of
-    high-risk AI systems"), with no invented article numbers. It is matched
-    against the corpus in place of the question, and questions are written in
+    high-risk AI systems"), with no invented article numbers. The corpus is
+    the English text of both acts, so write the passage in English whatever
+    language the question is in -- in another language it retrieves far worse.
+    It is matched against the corpus in place of the question, and questions
+    are written in
     business language the legislation never uses, so this roughly halves the
     passages the search misses. Write it even when unsure what the law says --
     a wrong guess in the right register still retrieves better than the
