@@ -8,14 +8,16 @@ Guidance for Claude Code when working in this repository.
 a FastAPI service, containerized, and deployed to AWS ECS Fargate via GitHub Actions.
 
 **Stack:** Python 3.11 · uv · pandas/numpy · scikit-learn · XGBoost · MLflow · Evidently ·
-FastAPI/Pydantic v2 · pytest · ruff · Docker · GitHub Actions · AWS ECR + ECS Fargate + SageMaker.
+FastAPI/Pydantic v2 · pytest · ruff · Docker · GitHub Actions · AWS ECR + ECS Fargate ·
+MCP + fastembed (`genai` group).
 
 ## Commands
 
 ```bash
 uv sync --all-groups                  # install runtime + dev deps (creates .venv)
 uv run uvicorn src.api.main:app --reload --port 8000   # run API locally
-uv run pytest                         # full test suite
+uv run pytest                         # full test suite (mocked model)
+uv run pytest -m real_artifacts       # the tests that load the real models/*.joblib
 uv run pytest --cov=src --cov-report=term-missing      # coverage (CI uses --cov-report=xml)
 uv run ruff check . && uv run ruff format --check .    # exactly what CI lint runs
 uv run ruff check --fix . && uv run ruff format .      # autofix before committing
@@ -24,6 +26,8 @@ uv run mlflow ui --backend-store-uri sqlite:///mlflow.db   # local tracking UI (
 uv run python scripts/train.py [--baselines] [--save clean-unweighted]  # retrain / promote
 uv run python -m src.model_monitoring    # Evidently train-vs-test report → results/ (needs data/)
 uv run python -m scripts.ingest_corpus   # rebuild corpus/ from EUR-Lex (cached in corpus/raw/)
+uv run python -m scripts.evaluate_retrieval  # hit-rate@k + abstention on the golden set
+uv run pre-commit install                # once per clone: ruff + lock check on commit
 ```
 
 Always `uv run ...`; never `pip install` into the environment. A new dependency means editing
@@ -37,6 +41,7 @@ Always `uv run ...`; never `pip install` into the environment. A new dependency 
 | [src/preprocessing.py](src/preprocessing.py) | `DataPreprocessor`: raw dict → model matrix, input validation |
 | [src/predictor.py](src/predictor.py) | `CreditRiskPredictor`: artifact loading (MLflow → joblib fallback), predict |
 | [src/explainer.py](src/explainer.py) | `RiskExplainer`: TreeSHAP contributions grouped into reason codes |
+| [src/retriever.py](src/retriever.py) | Dense search over `corpus/`, abstention threshold, HyDE route |
 | [src/mcp_server.py](src/mcp_server.py) | MCP tools over the bundle for LLM clients; needs the `genai` group |
 | [src/model_monitoring.py](src/model_monitoring.py) | Evidently drift/quality reports → `results/` |
 | [src/api/](src/api/) | FastAPI app + Pydantic request/response contracts |
@@ -48,6 +53,15 @@ Always `uv run ...`; never `pip install` into the environment. A new dependency 
 `models/`, `results/`, `data/` and `corpus/raw/` are generated. Four `.joblib` artifacts and
 `corpus/embeddings.npz` are whitelisted in `.gitignore` because the Docker image needs them at
 build time, and CD builds from a fresh checkout.
+
+## Workflow
+
+Non-trivial changes follow [specs/README.md](specs/README.md): spec → plan → implement → verify,
+with acceptance criteria written as commands. Finish with the `verify-change` skill.
+
+Hooks in `.claude/settings.json` do the mechanical checks so you don't have to: every edited `.py`
+is formatted and autofixed (remaining lint errors come back to you), and a turn cannot end with
+ruff or pytest red. Push, AWS, `.env` and edits to `models/`, `results/`, `data/` are denied.
 
 ## Default coding mode: ponytail
 
@@ -141,7 +155,7 @@ pre-convention history.
 - **Types:** `feat` · `fix` · `perf` · `refactor` · `test` · `docs` · `build` (deps, Dockerfile,
   `pyproject.toml`) · `ci` (workflows) · `chore` (tooling, `.gitignore`) · `revert`.
 - **Scopes:** `api`, `preprocessing`, `predictor`, `explainer`, `mcp`, `corpus`, `monitoring`,
-  `config`, `data`, `models`, `mlflow`, `sagemaker`, `notebooks`, `tests`, `docker`, `aws`, `deps`.
+  `config`, `data`, `models`, `mlflow`, `notebooks`, `tests`, `docker`, `aws`, `deps`.
   Omit when a change genuinely spans the repo; never invent a vague one like `misc`.
 - **Breaking** (API contract, artifact bundle format, deployment interface): `!` after the scope
   **and** a `BREAKING CHANGE:` footer with the migration.
