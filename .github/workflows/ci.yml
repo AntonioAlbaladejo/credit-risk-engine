@@ -32,6 +32,8 @@ jobs:
     name: Test with pytest
     runs-on: ubuntu-latest
     needs: lint
+    env:
+      FASTEMBED_CACHE_PATH: /home/runner/.cache/fastembed
     steps:
       - uses: actions/checkout@v4
 
@@ -44,7 +46,15 @@ jobs:
         run: uv python install 3.11
 
       - name: Install dependencies
-        run: uv sync --locked
+        run: uv sync --locked --all-groups
+
+      # The embedding model is named in src/config.py; editing that file
+      # re-downloads it (~65 MB), which is cheap next to a stale model.
+      - name: Cache the embedding model
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.FASTEMBED_CACHE_PATH }}
+          key: fastembed-${{ hashFiles('src/config.py') }}
 
       - name: Run tests with pytest
         run: uv run pytest tests/ -v --cov=src --cov-report=xml

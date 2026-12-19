@@ -1,8 +1,7 @@
 """MCP tool surface checked against the real artifacts in models/.
 
 Skipped unless the optional `genai` dependency group is installed
-(`uv sync --all-groups`), so CI -- which runs a plain `uv sync --frozen` --
-stays green without pulling the MCP SDK into the image's dependency tree.
+(`uv sync --all-groups`, as CI does).
 
 The tools are thin wrappers over RiskExplainer, CreditRiskPredictor and
 CorpusRetriever, all covered elsewhere. What these cases pin is the part only
