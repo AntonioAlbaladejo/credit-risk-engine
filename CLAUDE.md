@@ -31,7 +31,7 @@ uv run pre-commit install                # once per clone: ruff + lock check on 
 ```
 
 Always `uv run ...`; never `pip install` into the environment. A new dependency means editing
-`pyproject.toml` + `uv sync` — CI runs `uv sync --frozen` and fails on a stale lock.
+`pyproject.toml` + `uv sync` — CI runs `uv sync --locked` and fails on a stale lock.
 
 ## Layout
 

@@ -21,7 +21,7 @@ jobs:
         run: uv python install 3.11
 
       - name: Install dependencies
-        run: uv sync --frozen
+        run: uv sync --locked
       - name: Lint with ruff
         run: uv run ruff check .
 
@@ -44,7 +44,7 @@ jobs:
         run: uv python install 3.11
 
       - name: Install dependencies
-        run: uv sync --frozen
+        run: uv sync --locked
 
       - name: Run tests with pytest
         run: uv run pytest tests/ -v --cov=src --cov-report=xml
