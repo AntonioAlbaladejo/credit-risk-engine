@@ -37,9 +37,10 @@ doesn't cover the question.
 - **MLOps.** MLflow experiment tracking, a single versioned model bundle, an Evidently monitoring
   report.
 - **GenAI layer.** RAG over 759 passages of the GDPR and the EU AI Act: the correct provision
-  appears in the top 5 for **98% of held-out questions**. Exposed to LLM clients through an
+  appears in the top 5 for **98% of the held-out questions the corpus can answer** (49 of 50).
+  Exposed to LLM clients through an
   **MCP server** and to everyone else through a REST endpoint.
-- **Tested.** 195 pytest tests, 11 of them against the real model artifacts; ruff-clean.
+- **Tested.** 207 pytest tests, 11 of them against the real model artifacts; ruff-clean.
 
 Model metrics are reproduced by `scripts/train.py` (tables in [`results/`](results/)), figures by
 `scripts/plot_results.py`, and retrieval metrics by `scripts/evaluate_retrieval.py`.
@@ -302,7 +303,7 @@ Other useful commands. Retraining and monitoring need the dataset in `data/`: ru
 required).
 
 ```bash
-uv run pytest                                           # 195 tests
+uv run pytest                                           # 207 tests
 uv run python scripts/train.py --baselines              # reproduce the comparison tables
 uv run python scripts/train.py --save clean-unweighted  # promote a run to models/
 uv run mlflow ui --backend-store-uri sqlite:///mlflow.db   # browse experiments at :5000
@@ -344,15 +345,16 @@ citation, source URL and retrieval date, so every answer can be checked against 
   search. Recitals are ranked below articles, which are the binding text.
 - **HyDE.** Users ask in business language the law never uses (*postal code*, *AUC*, *vendor*). The
   calling LLM first writes the passage it expects to find, and the search matches on that.
-  Held-out hit-rate@5 rises from **72% to 98%**, and holds with a second, independently written set
-  of passages.
+  Held-out hit-rate@5 rises from **72% to 98%** (36 to 49 of the 50 answerable questions). The
+  passages behind that figure are versioned, so it can be rerun without an LLM.
 - **Knowing when not to answer.** Below a tuned similarity threshold, or when the question asks
   *what did we do* instead of *what does the law require*, the tool returns no passages and says
   why. A citation that looks relevant but isn't is worse than no answer.
 - **Measured, not assumed.** A hand-labelled set of **161 questions** (a third deliberately
   unanswerable) split into fitting and held-out parts. On the 67 held-out questions, the full path
-  gives the right outcome (correct passage or correct refusal) for **48**, against 39 for the
-  baseline path.
+  gives the right outcome for **48** (41 correct passages, 7 correct refusals), against 36 for the
+  question alone (18 and 18). `uv run python -m scripts.evaluate_retrieval` writes these figures to
+  [`results/retrieval_eval.csv`](results/retrieval_eval.csv).
 
 ```mermaid
 flowchart LR
