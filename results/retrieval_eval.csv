@@ -1,0 +1,5 @@
+split,route,questions,answerable,hit_rate_at_1,hit_rate_at_3,hit_rate_at_5,answered_right,answered_wrong,abstained_right,lost
+fit,question,94,66,0.3939,0.5909,0.6515,24,15,40,15
+fit,passage,94,66,0.8939,0.9848,0.9848,57,12,17,8
+test,question,67,50,0.4600,0.6200,0.7200,18,16,18,15
+test,passage,67,50,0.9000,0.9600,0.9800,41,11,7,8

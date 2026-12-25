@@ -20,6 +20,9 @@ CORPUS_INDEX_PATH = CORPUS_DIR / "embeddings.npz"
 # The labelled data any retrieval change is measured against, so it belongs in
 # review like a test does.
 GOLDEN_SET_PATH = CORPUS_DIR / "golden_questions.jsonl"
+# One hypothetical passage per golden question, joined on the question text, so
+# the HyDE figures can be rerun without an LLM.
+GOLDEN_PASSAGES_PATH = CORPUS_DIR / "golden_passages.jsonl"
 # Chunk size belongs to the embedding model, not to the text: the model reads a
 # fixed window and drops the rest, so changing model means re-chunking.
 EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"
@@ -56,13 +59,14 @@ UNIT_WEIGHTS = {"article": 1.0, "annex": 1.0, "recital": 0.90}
 # the set from 101 to 161 questions with terse fragments and rambling ones
 # moved the optimum on its own, with everything else held fixed.
 #
-# What it does NOT buy: on the held-out split it still serves 13 wrong
-# citations out of 67 questions, against 21 right ones.
+# What it does NOT buy: on the held-out split it still serves 16 wrong
+# citations out of 67 questions, against 18 right ones.
 # `uv run python -m scripts.evaluate_retrieval` prints the sweep.
 MIN_SCORE = 0.65
 # Same veto, re-fitted for the passage-led ranking, which finds an answer for
 # more questions and so pays off further down. Middle of a narrow 0.590-0.600
-# plateau on `fit`; held out, 47 of 67 right against 39 for the question alone.
+# plateau on `fit`; held out, with the modality veto below, 48 of 67 right
+# against 36 for the question alone.
 # Re-fit alongside MIN_SCORE: the right value depends on the corpus, the unit
 # weights, the embedding model AND the shape of the questions asked.
 MIN_SCORE_WITH_PASSAGE = 0.595

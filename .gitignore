@@ -244,6 +244,7 @@ results/*.csv
 !results/baseline_comparison.csv
 !results/leakage_and_weighting_comparison.csv
 !results/threshold_optimization.csv
+!results/retrieval_eval.csv
 
 # Environment variables (API or database credentials)
 .env
