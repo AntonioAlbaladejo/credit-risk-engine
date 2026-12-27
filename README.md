@@ -40,7 +40,7 @@ doesn't cover the question.
   appears in the top 5 for **98% of the held-out questions the corpus can answer** (49 of 50).
   Exposed to LLM clients through an
   **MCP server** and to everyone else through a REST endpoint.
-- **Tested.** 207 pytest tests, 11 of them against the real model artifacts; ruff-clean.
+- **Tested.** 209 pytest tests, 11 of them against the real model artifacts; ruff-clean.
 
 Model metrics are reproduced by `scripts/train.py` (tables in [`results/`](results/)), figures by
 `scripts/plot_results.py`, and retrieval metrics by `scripts/evaluate_retrieval.py`.
@@ -303,7 +303,7 @@ Other useful commands. Retraining and monitoring need the dataset in `data/`: ru
 required).
 
 ```bash
-uv run pytest                                           # 207 tests
+uv run pytest                                           # 209 tests
 uv run python scripts/train.py --baselines              # reproduce the comparison tables
 uv run python scripts/train.py --save clean-unweighted  # promote a run to models/
 uv run mlflow ui --backend-store-uri sqlite:///mlflow.db   # browse experiments at :5000
