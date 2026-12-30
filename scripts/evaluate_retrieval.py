@@ -20,7 +20,16 @@ and is unusable on the second. The baseline to beat on the second is not
 "answer everything" but **abstain from everything**, which already handles
 every unanswerable question correctly and is printed alongside for that reason.
 
-Run::
+Both are reported for the two routes a caller can take: `question` searches with
+the question itself, `passage` ranks by a hypothetical provision (HyDE) while the
+question still decides whether to answer.
+
+The passages are fixed in `corpus/golden_passages.jsonl`, so the run needs no LLM.
+They were written on 2026-12-23 by `claude-opus-5-6`, in a session that saw only
+the question texts and the instruction in the `search_regulation` docstring: no
+corpus, no expected units, no retriever.
+
+Run (prints the report and writes `results/retrieval_eval.csv`)::
 
     uv run python -m scripts.evaluate_retrieval
 
@@ -29,15 +38,23 @@ sub-split of an article carries the sentence is an implementation detail of the
 chunker, and a golden set that depended on it would go stale on every re-chunk.
 """
 
+import csv
 import json
 from pathlib import Path
 
-from src.config import GOLDEN_SET_PATH, MIN_SCORE
+from src.config import (
+    BASE_DIR,
+    GOLDEN_PASSAGES_PATH,
+    GOLDEN_SET_PATH,
+    MIN_SCORE,
+)
 from src.retriever import CorpusRetriever
 
 # Deep enough to show whether a correct unit is being found at all but ranked
 # badly -- a different problem from not being in the corpus.
 CUTOFFS = (1, 3, 5)
+OUTCOMES = ("answered_right", "answered_wrong", "abstained_right", "lost")
+CSV_PATH = BASE_DIR / "results" / "retrieval_eval.csv"
 
 
 def unit_of(chunk_id: str) -> str:
@@ -65,13 +82,21 @@ def load_golden_set(
     return [r for r in records if split is None or r["split"] == split]
 
 
+def load_golden_passages(path: Path = GOLDEN_PASSAGES_PATH) -> dict[str, str]:
+    """Read the hypothetical passages, keyed by the question they answer."""
+    with path.open(encoding="utf-8") as handle:
+        records = [json.loads(line) for line in handle]
+    return {r["question"]: r["hypothetical_passage"] for r in records}
+
+
 def evaluate(retriever: CorpusRetriever, questions: list[dict]) -> dict:
     """Score the retriever over the golden set.
 
     Args:
         retriever: The retriever under test.
         questions: Golden set records; empty `expected` marks a question the
-            corpus cannot answer, which must therefore rank low.
+            corpus cannot answer, which must therefore rank low. A record
+            carrying `hypothetical_passage` is ranked by it.
 
     Returns:
         Hit-rates per cutoff and the per-question detail, each record carrying
@@ -85,7 +110,12 @@ def evaluate(retriever: CorpusRetriever, questions: list[dict]) -> dict:
         # min_score=0.0 on purpose: measuring the ranking means seeing all of
         # it. The threshold is applied in the accounting below, so that moving
         # it does not need the model run again.
-        results = retriever.search(record["question"], k=max(CUTOFFS), min_score=0.0)
+        results = retriever.search(
+            record["question"],
+            k=max(CUTOFFS),
+            min_score=0.0,
+            hypothetical_passage=record.get("hypothetical_passage", ""),
+        )
         units = [unit_of(hit["chunk_id"]) for hit in results]
         expected = set(record["expected"])
 
@@ -132,9 +162,7 @@ def outcomes(detail: list[dict], threshold: float) -> dict[str, int]:
         `lost` (had the answer, threw it away). The first and third are the
         correct outcomes.
     """
-    counted = dict.fromkeys(
-        ("answered_right", "answered_wrong", "abstained_right", "lost"), 0
-    )
+    counted = dict.fromkeys(OUTCOMES, 0)
     for record in detail:
         # Groundable = the corpus can answer it *and* the ranking found it.
         # A question whose answer exists but was not retrieved belongs with the
@@ -145,6 +173,42 @@ def outcomes(detail: list[dict], threshold: float) -> dict[str, int]:
             counted["answered_right" if answered else "lost"] += 1
         else:
             counted["answered_wrong" if answered else "abstained_right"] += 1
+    return counted
+
+
+def deployed_outcomes(retriever: CorpusRetriever, detail: list[dict]) -> dict[str, int]:
+    """Count what a caller really receives, with the gate exactly as deployed.
+
+    `outcomes` only compares the top score with a threshold, which is what a
+    sweep needs. `search` does more: it drops each passage below the cutoff, and
+    on the passage route it also applies the modality veto.
+
+    Args:
+        retriever: The retriever under test.
+        detail: Per-question records from `evaluate`.
+
+    Returns:
+        The same four counts as `outcomes`. Returning passages without a correct
+        unit is `answered_wrong` even if the ranking had one: the caller never
+        sees it.
+    """
+    counted = dict.fromkeys(OUTCOMES, 0)
+    for record in detail:
+        hits = retriever.search(
+            record["question"],
+            hypothetical_passage=record.get("hypothetical_passage", ""),
+        )
+        units = {unit_of(hit["chunk_id"]) for hit in hits}
+        if hits:
+            if units & set(record["expected"]):
+                counted["answered_right"] += 1
+            else:
+                counted["answered_wrong"] += 1
+        else:
+            if record["rank"] is not None:
+                counted["lost"] += 1
+            else:
+                counted["abstained_right"] += 1
     return counted
 
 
@@ -179,7 +243,7 @@ def behaviour(detail: list[dict], threshold: float = MIN_SCORE) -> str:
     return "\n".join(lines)
 
 
-def report(outcome: dict) -> None:
+def report(outcome: dict, deployed: dict[str, int]) -> None:
     """Print the evaluation in the form the decision needs."""
     print(f"\nAnswerable questions: {outcome['answerable']}")
     for k, rate in outcome["hit_rate"].items():
@@ -194,20 +258,61 @@ def report(outcome: dict) -> None:
                 f"      got {record['units'][0]}, wanted {'/'.join(record['expected'])}"
             )
 
-    print(behaviour(outcome["detail"]))
+    correct = deployed["answered_right"] + deployed["abstained_right"]
+    total = sum(deployed.values())
+    print(f"\nAs deployed: {correct}/{total} handled correctly ({correct / total:.1%})")
+    for name, count in deployed.items():
+        print(f"  {name:<16}: {count:>3}")
 
 
-def main() -> None:
+def main(csv_path: Path = CSV_PATH) -> None:
+    """Evaluate both routes on both splits, print them and write the CSV."""
     retriever = CorpusRetriever.from_files()
+    passages = load_golden_passages()
+    rows = []
     for split, caption in (
         ("fit", "where MIN_SCORE and the unit weights were chosen -- optimistic"),
         ("test", "never used to choose anything -- this is the number to quote"),
     ):
         questions = load_golden_set(split=split)
-        print(
-            f"\n{'=' * 72}\n{split.upper()} split, {len(questions)} questions: {caption}"
-        )
-        report(evaluate(retriever, questions))
+        routes = {
+            "question": questions,
+            "passage": [
+                {**q, "hypothetical_passage": passages[q["question"]]}
+                for q in questions
+            ],
+        }
+        for route, records in routes.items():
+            print(
+                f"\n{'=' * 72}\n{split.upper()} split, {route} route, "
+                f"{len(records)} questions: {caption}"
+            )
+            outcome = evaluate(retriever, records)
+            deployed = deployed_outcomes(retriever, outcome["detail"])
+            report(outcome, deployed)
+            if route == "question":
+                # Judged on the top score alone, so it reads slightly better than
+                # the deployed counts above.
+                print(behaviour(outcome["detail"]))
+            rows.append(
+                {
+                    "split": split,
+                    "route": route,
+                    "questions": len(records),
+                    "answerable": outcome["answerable"],
+                    **{
+                        f"hit_rate_at_{k}": f"{rate:.4f}"
+                        for k, rate in outcome["hit_rate"].items()
+                    },
+                    **deployed,
+                }
+            )
+
+    with csv_path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=rows[0], lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+    print(f"\nWrote {csv_path}")
 
 
 if __name__ == "__main__":

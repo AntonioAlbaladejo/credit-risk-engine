@@ -119,6 +119,35 @@ def test_direction_agrees_with_the_sign_of_every_contribution(explainer):
         assert group["direction"] == expected
 
 
+def test_facts_split_each_reason_by_application_field(explainer):
+    payload = explainer.explain_payload(STRESSED)
+
+    fields = [field for g in payload["reason_codes"] for field in g["facts"]]
+    assert sorted(fields) == sorted(STRESSED)
+    for group in payload["reason_codes"]:
+        assert sum(group["facts"].values()) == pytest.approx(
+            group["contribution"], abs=1e-3
+        )
+
+
+def test_a_fact_that_pulls_against_its_group_is_visible(explainer):
+    """The group alone would tell this applicant their short employment helped."""
+    application = {
+        **STRESSED,
+        "person_income": 30000,
+        "person_emp_length": 2,
+        "person_home_ownership": "MORTGAGE",
+        "loan_amnt": 12000,
+        "loan_percent_income": 0.4,
+    }
+
+    stability = _reason(explainer.explain_payload(application), "stability")
+
+    assert stability["direction"] == "decreases_risk"
+    assert stability["facts"]["person_home_ownership"] < 0
+    assert stability["facts"]["person_emp_length"] > 0
+
+
 def test_rejects_a_model_without_a_booster(predictor):
     """An MLflow pyfunc bundle has no exact TreeSHAP; fail loudly, not silently."""
 

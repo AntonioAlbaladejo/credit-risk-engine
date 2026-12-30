@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from src.api.schemas import (
     BatchPredictionRequest,
     BatchPredictionResponse,
+    ExplanationResponse,
     HealthCheck,
     LoanApplication,
     ModelInfo,
@@ -32,6 +33,8 @@ from src.config import (
     RATE_LIMIT_WINDOW_SECONDS,
     THRESHOLD_PATH,
 )
+from src.explainer import RiskExplainer
+from src.llm_explainer import ExplanationError, build_client, write_explanation
 from src.predictor import CreditRiskPredictor
 from src.retriever import CorpusRetriever
 
@@ -367,6 +370,48 @@ async def search_regulation(request: RegulationSearchRequest):
             request.question, hypothetical_passage=request.hypothetical_passage
         )
     )
+
+
+# ==================== EXPLANATION ====================
+
+
+# A plain `def`: the LLM call blocks for seconds, and in an `async def` it would
+# hold the event loop, /health included, until ECS replaced the task.
+@app.post("/explain", response_model=ExplanationResponse)
+def explain(application: LoanApplication):
+    """Score an application and explain the decision in words.
+
+    The probability, the decision and the reasons are computed here. An LLM only
+    words them, and may search the GDPR and the EU AI Act while it does. Its
+    text is served when every provision it names came out of that search.
+
+    A missing text is not an error: the decision stands without it, so the
+    answer is still 200, with `explanation` null and a `note` saying why.
+
+    Args:
+        application: The same body `/predict` takes.
+
+    Returns:
+        ExplanationResponse with the decision, its reasons and the text.
+    """
+    features = _dump_model(application)
+    decision = RiskExplainer(get_predictor()).explain_payload(features)
+
+    explanation = note = None
+    client = build_client()
+    if client is None:
+        note = "This deployment has no language model configured."
+    else:
+        try:
+            explanation = write_explanation(
+                client,
+                {**decision, "application": features},
+                get_retriever().search_payload,
+            )
+        except (ExplanationError, FileNotFoundError) as e:
+            logger.warning(f"No explanation served: {e}")
+            note = "The explanation could not be produced. The decision is unaffected."
+    return ExplanationResponse(**decision, explanation=explanation, note=note)
 
 
 # ==================== ROOT ====================

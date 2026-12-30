@@ -122,26 +122,10 @@ def assess_loan_application(application: LoanApplication) -> dict:
         away from it, and the first entry is the strongest driver.
       * A reason code is a group of related applicant attributes, so its net
         can be small even when the attributes inside it matter individually.
+        `facts` gives each attribute its own contribution: take the direction
+        of an attribute from there, never from its group.
     """
-    result = get_explainer().explain(application.model_dump(mode="json"))
-    return {
-        "probability_default": round(result["probability_default"], 4),
-        "threshold": result["threshold_used"],
-        "decision": (
-            "reject"
-            if result["probability_default"] >= result["threshold_used"]
-            else "approve"
-        ),
-        "average_applicant_probability": round(result["base_probability"], 4),
-        "reason_codes": [
-            {
-                "reason": group["reason"],
-                "contribution": round(group["contribution"], 4),
-                "direction": group["direction"],
-            }
-            for group in result["reason_codes"]
-        ],
-    }
+    return get_explainer().explain_payload(application.model_dump(mode="json"))
 
 
 @server.tool()

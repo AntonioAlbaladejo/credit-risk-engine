@@ -41,6 +41,7 @@ Always `uv run ...`; never `pip install` into the environment. A new dependency 
 | [src/preprocessing.py](src/preprocessing.py) | `DataPreprocessor`: raw dict → model matrix, input validation |
 | [src/predictor.py](src/predictor.py) | `CreditRiskPredictor`: artifact loading (MLflow → joblib fallback), predict |
 | [src/explainer.py](src/explainer.py) | `RiskExplainer`: TreeSHAP contributions grouped into reason codes |
+| [src/llm_explainer.py](src/llm_explainer.py) | `/explain`: LLM tool-use loop, prompt and citation check; real calls cost money |
 | [src/retriever.py](src/retriever.py) | Dense search over `corpus/`, abstention threshold, HyDE route |
 | [src/mcp_server.py](src/mcp_server.py) | MCP tools over the bundle for LLM clients; needs the `genai` group |
 | [src/model_monitoring.py](src/model_monitoring.py) | Evidently drift/quality reports → `results/` |

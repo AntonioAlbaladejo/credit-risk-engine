@@ -1,0 +1,5 @@
+# Generated Evidently report: inlined JS and data, not source
+results/*.html linguist-generated
+
+# Exploration notebooks: outputs are embedded, size says nothing about code
+notebooks/*.ipynb linguist-documentation

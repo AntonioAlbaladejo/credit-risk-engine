@@ -1,9 +1,9 @@
 """Ranking and staleness guards for the corpus retriever.
 
 The ranking itself is exercised against a hand-built index with a stub
-embedder, so the maths is covered without the `genai` group or a 130 MB model
-download -- which is how CI installs. The cases that need the real model are
-skipped there, the same way the MCP ones are.
+embedder, so the maths is covered without the `genai` group or a model download.
+The cases at the end need the real model: CI runs them, and an install without
+that group skips them.
 
 What matters here is not that search returns something plausible but that what
 it returns still belongs to the passage it names. A retriever that serves the
@@ -15,6 +15,12 @@ import json
 import numpy as np
 import pytest
 
+from scripts.evaluate_retrieval import (
+    deployed_outcomes,
+    evaluate,
+    load_golden_passages,
+    load_golden_set,
+)
 from src.config import (
     CORPUS_PATH,
     DEONTIC_ANCHORS,
@@ -439,3 +445,32 @@ def test_a_question_about_automated_decisions_finds_article_22(real):
         )
     }
     assert "gdpr:art_22#1" in found
+
+
+# Limits set by hand, a few questions looser than what was measured (49/41/11 and
+# 36/18/16) because the model is quantised and CI runs on another CPU. Not read
+# from results/: rerunning the evaluation would then lower its own bar.
+@pytest.mark.parametrize(
+    ("route", "min_found", "min_right", "max_wrong"),
+    [("passage", 48, 38, 13), ("question", 34, 15, 19)],
+)
+def test_no_retrieval_regression(real, route, min_found, min_right, max_wrong):
+    """The held-out figures cannot get worse without someone noticing."""
+    records = load_golden_set(split="test")
+    if route == "passage":
+        passages = load_golden_passages()
+        records = [
+            {**r, "hypothetical_passage": passages[r["question"]]} for r in records
+        ]
+
+    outcome = evaluate(real, records)
+    found = round(outcome["hit_rate"][5] * outcome["answerable"])
+    served = deployed_outcomes(real, outcome["detail"])
+
+    assert found >= min_found, f"{found} < {min_found}"
+    assert served["answered_right"] >= min_right, (
+        f"{served['answered_right']} < {min_right}"
+    )
+    assert served["answered_wrong"] <= max_wrong, (
+        f"{served['answered_wrong']} > {max_wrong}"
+    )

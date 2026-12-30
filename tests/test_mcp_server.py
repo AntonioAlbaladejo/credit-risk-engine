@@ -126,10 +126,12 @@ def test_assessment_returns_ranked_reason_codes():
 
 
 def test_assessment_omits_the_per_feature_breakdown():
-    """Scaled feature names are internals; the model gets reason codes only."""
+    """Model columns are internals; what the client gets is application fields."""
     result = call("assess_loan_application", {"application": APPLICATION})
     assert "feature_contributions" not in result
     assert "margin" not in result
+    facts = [field for r in result["reason_codes"] for field in r["facts"]]
+    assert sorted(facts) == sorted(APPLICATION)
 
 
 def test_model_info_reports_the_promoted_bundle():
