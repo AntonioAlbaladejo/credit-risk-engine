@@ -58,6 +58,8 @@ REASON_GROUPS: dict[str, tuple[str, ...]] = {
     "credit_history": ("default_flag",),
 }
 
+_ONE_HOT_FIELDS = ("person_home_ownership", "loan_grade", "loan_intent")
+
 
 class RiskExplainer:
     """Explains a single scored application in terms of reason codes.
@@ -154,6 +156,62 @@ class RiskExplainer:
             "reason_codes": groups,
             "feature_contributions": per_feature,
         }
+
+    def explain_payload(self, features: dict) -> dict:
+        """Explain an application and shape it the way every caller reports it.
+
+        Shared by the MCP tool and the HTTP endpoint so the two cannot drift.
+
+        Args:
+            features: Raw application, same shape ``predictor.predict`` takes.
+
+        Returns:
+            The probability, the threshold, the decision between them, the
+            average applicant's probability and the reason codes, strongest
+            first. Each reason carries the contribution of every application
+            field in it, because a field can pull against its group.
+        """
+        result = self.explain(features)
+        return {
+            "probability_default": round(result["probability_default"], 4),
+            "threshold": result["threshold_used"],
+            "decision": (
+                "reject"
+                if result["probability_default"] >= result["threshold_used"]
+                else "approve"
+            ),
+            "average_applicant_probability": round(result["base_probability"], 4),
+            "reason_codes": [
+                {
+                    "reason": group["reason"],
+                    "contribution": round(group["contribution"], 4),
+                    "direction": group["direction"],
+                    "facts": {
+                        field: round(value, 4)
+                        for field, value in _by_field(
+                            result["feature_contributions"],
+                            REASON_GROUPS[group["reason"]],
+                        ).items()
+                    },
+                }
+                for group in result["reason_codes"]
+            ],
+        }
+
+
+def _by_field(contributions: dict[str, float], names: tuple[str, ...]) -> dict:
+    """Add up the contributions of the model columns behind each application field.
+
+    A categorical field is several one-hot columns, and the absent categories
+    contribute too, so only their sum is the effect of the applicant's value.
+    """
+    totals: dict[str, float] = {}
+    for name in names:
+        field = next((f for f in _ONE_HOT_FIELDS if name.startswith(f"{f}_")), name)
+        if name == "default_flag":
+            field = "cb_person_default_on_file"
+        totals[field] = totals.get(field, 0.0) + contributions[name]
+    return totals
 
 
 def _sigmoid(margin: float) -> float:
