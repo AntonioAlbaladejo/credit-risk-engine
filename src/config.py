@@ -96,6 +96,18 @@ MIN_ANCHOR_SCORE = -0.071
 MAX_QUESTION_LENGTH = 500
 MAX_HYPOTHETICAL_PASSAGE_LENGTH = 2000
 
+# The LLM that writes explanations. Small on purpose: it words a decision that
+# is already made, it does not make one.
+EXPLAIN_MODEL = "claude-haiku-5-5"
+# Covers the model's thinking as well as the answer, so a tight cap returns
+# nothing at all rather than a shorter text.
+EXPLAIN_MAX_TOKENS = 4096
+# Each search adds a paid request that resends everything before it.
+EXPLAIN_MAX_SEARCHES = 2
+# Per request, and each one is retried once: with two searches the worst case is
+# six times this. The caller is waiting, so it is far below the SDK's 10 minutes.
+EXPLAIN_TIMEOUT_SECONDS = 20.0
+
 # Rate limit for the public API, per client IP. A regulation search costs about
 # 0.3 s of the task's half vCPU, so 60 a minute caps one caller near a third of
 # the CPU a minute holds -- generous for a human, and not enough to starve the

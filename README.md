@@ -40,7 +40,10 @@ doesn't cover the question.
   appears in the top 5 for **98% of the held-out questions the corpus can answer** (49 of 50).
   Exposed to LLM clients through an
   **MCP server** and to everyone else through a REST endpoint.
-- **Tested.** 209 pytest tests, 11 of them against the real model artifacts; ruff-clean.
+- **Decisions in words.** `POST /explain` has an LLM write the decision up for the applicant and
+  look up the law through tool use. Code computes every figure and rejects any citation that was
+  not retrieved.
+- **Tested.** 240 pytest tests, 41 of them against the real artifacts instead of mocks; ruff-clean.
 
 Model metrics are reproduced by `scripts/train.py` (tables in [`results/`](results/)), figures by
 `scripts/plot_results.py`, and retrieval metrics by `scripts/evaluate_retrieval.py`.
@@ -231,10 +234,34 @@ prior default on file barely moves it, because the lender's grade already carrie
 grade A or B loan has one, against about half of grades C to G.
 
 The reasons are served through the MCP tool `assess_loan_application`, which returns only the
-probability, the decision and the reason codes, so an LLM client explains a decision with figures
-the model computed instead of inventing its own:
+probability, the decision and the reason codes with the weight of each field, so an LLM client
+explains a decision with figures the model computed instead of inventing its own:
 
 ![An LLM client scoring an application through the MCP server and reporting its reason codes](assets/mcp_assessment.png)
+
+### In words: `POST /explain`
+
+[`src/llm_explainer.py`](src/llm_explainer.py) has Claude Haiku 5.5 turn a decision into two
+paragraphs for the applicant. The model never scores or decides:
+
+1. Code computes the probability, the decision and the weight of each field.
+2. The LLM asks for the law it needs, in up to two searches of the corpus, and writes the text.
+3. Code checks that every provision it names was retrieved. If one was not, or the LLM fails, the
+   decision is served without the text.
+
+From a real call, for a rejected applicant with a mortgage and two years employed:
+
+> Your age and mortgage status work in your favour, as does the venture purpose, which the model
+> treated as lower risk than other purposes. Your two years of employment counted against you a
+> little, and your lack of a previous default barely mattered.
+
+The two latest real calls cost $0.0015 each and took 9 to 10 seconds. The endpoint needs
+credentials and is switched off in the public deployment, where it returns the decision and its
+reasons only:
+
+```bash
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+```
 
 ---
 
@@ -287,6 +314,7 @@ curl -X POST http://localhost:8000/predict \
 | `POST` | `/predict` | Score one application |
 | `POST` | `/predict/batch` | Score up to 100 applications |
 | `POST` | `/regulation/search` | GDPR / AI Act passages relevant to a question, with citations |
+| `POST` | `/explain` | The decision, its reasons and, with an LLM configured, a cited explanation |
 | `GET` | `/docs` · `/redoc` | OpenAPI documentation, generated from the Pydantic schemas |
 
 - **Validation from training ranges.** Input bounds live in [`src/config.py`](src/config.py) and
@@ -303,7 +331,7 @@ Other useful commands. Retraining and monitoring need the dataset in `data/`: ru
 required).
 
 ```bash
-uv run pytest                                           # 209 tests
+uv run pytest                                           # 240 tests
 uv run python scripts/train.py --baselines              # reproduce the comparison tables
 uv run python scripts/train.py --save clean-unweighted  # promote a run to models/
 uv run mlflow ui --backend-store-uri sqlite:///mlflow.db   # browse experiments at :5000
@@ -413,6 +441,7 @@ src/
   preprocessing.py     feature engineering + input validation (shared by training and serving)
   predictor.py         loads the versioned bundle and scores applications
   explainer.py         SHAP reason codes
+  llm_explainer.py     the decision in words: LLM tool-use loop + citation check
   retriever.py         legal corpus search (RAG)
   mcp_server.py        MCP tools for LLM clients
   model_monitoring.py  Evidently report
@@ -436,7 +465,7 @@ tests/                 pytest suite
 | Data & modelling | pandas, NumPy, scikit-learn, XGBoost (with its built-in TreeSHAP), matplotlib |
 | Experiment tracking & monitoring | MLflow, Evidently |
 | Serving | FastAPI, Pydantic v2, uvicorn |
-| GenAI | fastembed (`bge-small-en-v1.5`), MCP SDK |
+| GenAI | fastembed (`bge-small-en-v1.5`), MCP SDK, Anthropic SDK |
 | Engineering | uv, Docker (multi-stage), pytest, ruff |
 | Cloud & CI/CD | GitHub Actions, Amazon ECR, ECS Fargate, Lambda, EventBridge |
 
@@ -451,6 +480,10 @@ tests/                 pytest suite
 - **Grade F is slightly under-predicted** (by 6.8 points on 51 test rows). One-hot encoding shares
   nothing between neighbouring grades; an ordinal encoding with monotonic constraints is the next
   experiment.
+- **A real citation does not make a text faithful.** `/explain` checks that a provision was
+  retrieved, not that it was read correctly. In one of the two latest real calls the text cited
+  Article 22 and stretched one of its guarantees to a case the article leaves out. Measuring this
+  over many applications is the next step.
 - **The retrieval layer is better at answering than at abstaining.** It correctly refuses 7 of the
   18 held-out questions it should refuse. The held-out questions have also been read many times, so
   a fresh question set is needed for an unbiased figure.

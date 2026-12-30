@@ -74,6 +74,7 @@ dev = [
 genai = [
     "mcp>=2.0,<3",
     "fastembed>=0.8,<0.9",
+    "anthropic>=1,<2",
 ]
 
 [tool.pytest.ini_options]

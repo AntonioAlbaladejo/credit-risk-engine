@@ -1,4 +1,5 @@
 from enum import Enum
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -207,4 +208,55 @@ class RegulationSearchResponse(BaseModel):
     )
     note: str | None = Field(
         None, description="Present only when `passages` is empty: why it is"
+    )
+
+
+class Explanation(BaseModel):
+    """What the LLM must return: prose for a person, and what it rests on"""
+
+    # Unknown keys are rejected so the JSON schema sent to the model is closed.
+    model_config = ConfigDict(extra="forbid")
+
+    summary: str = Field(
+        ..., description="Why the application was decided this way, in plain English"
+    )
+    citations: list[str] = Field(
+        ...,
+        description="The `citation` of each passage relied on, copied exactly. "
+        "Empty when none was needed.",
+    )
+
+
+class ReasonCode(BaseModel):
+    """Schema for one group of related attributes and its pull on the score"""
+
+    reason: str = Field(..., description="Name of the group")
+    contribution: float = Field(
+        ..., description="In log-odds. Not a share of the probability"
+    )
+    direction: Literal["increases_risk", "decreases_risk"]
+    facts: dict[str, float] = Field(
+        ...,
+        description="Contribution of each application field in the group, in "
+        "log-odds. They add up to `contribution` and may differ in sign",
+    )
+
+
+class ExplanationResponse(BaseModel):
+    """Schema for an explained decision: computed fields first, prose last"""
+
+    probability_default: float = Field(..., description="Probability of default")
+    threshold: float = Field(
+        ..., description="Applications scoring at or above it are rejected"
+    )
+    decision: Literal["approve", "reject"]
+    average_applicant_probability: float = Field(
+        ..., description="What the model predicts before knowing the applicant"
+    )
+    reason_codes: list[ReasonCode] = Field(..., description="Strongest first")
+    explanation: Explanation | None = Field(
+        ..., description="Written by an LLM. Null when none could be served"
+    )
+    note: str | None = Field(
+        None, description="Present only when `explanation` is null: why it is"
     )
